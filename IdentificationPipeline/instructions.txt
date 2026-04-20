@@ -1,0 +1,90 @@
+To compile the code run compile.sh 
+
+Then run identify.py using python3 identify.py
+
+Then there are prompts to select parameters:
+
+PRNG source
+Specifies which pseudorandom number generator is used in the experiment.
+Supported sources include:
+MaC, Xorshift32, Fib, MidSqr, LagFib, Lcg32, Lcg64, JavaRandom, LagFibGood, LagFib4
+
+Program expects LagFibGood instead of LagFibX, same PRNG just different name
+Program expects JavaRandom instead of JavaC, same PRNG just different name
+
+Number of bitstreams
+Specifies how many independent bitstreams are generated and tested.
+
+Bitstream size
+Specifies the length of each generated bitstream in bits.
+
+Number of sets
+Specifies how many disjoint preprocessing sets are selected during the preprocessing selection phase.
+
+Number of runs
+Specifies how many independent runs are performed with different random seeds.
+
+SubtestFlag
+0 disables different subtest data.
+1 enables different subtest data
+
+
+
+
+
+To add PRNG same applies as in testing pipeline.
+Additionally, the PRNG must be registered in the PRNG_INFO dictionary in python code, 
+where the number of seeds required by the generator is specified and its seed size.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+	    
+PRNG addition - add implementation into Generators.c file and relevant header into Generators.h,
+then  in selected_prng function reference the PRNG to the unqiue id
+
+static inline uint64_t selected_prng(void) {
+    switch (PRNG_TYPE) {
+        case 0: return MaC();
+        case 1: return Xorshift32();
+        case 2: return Fib();
+        case 3: return MiddleSquare();
+        case 4: return LagFib();
+        case 5: return LCG32();
+        case 6: return LCG64();
+        case 10: return JavaRandom();
+        case 11: return DevRandom();
+        case 12: return LagFibX();
+        case 13: return LagFib4();
+    }
+}
+
+Then in main add PRNG name and PRNG_TYPE like this:
+
+if (strcmp(generator_name, "MaC") == 0) {
+        PRNG_TYPE = 0;
+} 
+
+Any PRNG that produces output in blocks of 32 bits can be added without further modification.
+
+For PRNGs that produce 64-bit output, the corresponding PRNG_TYPE must be added to the generator_size handling in the function FillBitPickedStreams_Direct.
+
+For PRNGs that produce output in multiples of 32 bits larger than 64, the function selected_prng must be extended to return the correct output size. In addition, the loop while (filled < total_chunks) in FillBitPickedStreams_Direct must be modified to correctly process these larger output blocks, also the corresponding PRNG_TYPE must be added to the generator_size handling in the function FillBitPickedStreams_Direct.
+
+PRNGs that do not generate output in multiples of 32 bits are not supported.
+        
+
+
+

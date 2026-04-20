@@ -1,0 +1,117 @@
+To compile the code run compile.sh 
+
+Supported PRNGs are: MaC, Xorshift32, Fib, MidSqr, LagFib, Lcg32, Lcg64, JavaC, DevRandom, LagFibX, LagFib4
+
+
+To run the program use: ./BitPicker <generator_name> <preprocessing_type> <bitstreams> <bitstream_size> <tests> <SubtestFlag>
+generator_name - seects PRNG to be tested
+preprocessing_type - tests relevant all block sizes for specifc preprocessing type
+bitstreams - number of bistreams used for testing
+bitstream_size - number of bits in bitstream
+tests - a binary string specifying which NIST STS tests are enabled
+test order: Frequency, Block Frequency, Runs, Rank, Longest Run of Ones, Overlapping Template Matching, Universal, Approximate Entropy,
+Cumulative Sums, Non-Overlapping Template Matching, Random Excursions, Random Excursions Variant, Serial, Spectral, Linear Complexity
+subtest flag - specifes if subtests should be run on different data segments
+
+Example:
+./BitPickerC Lcg32 2 100 1000000 111111111111100 1
+This command tests the Lcg32 generator using all 2-bit preprocessing configurations,
+generates 100 bitstreams of length 1,000,000 bits, enables fast NIST STS tests, and enables subtest evaluation.
+
+
+How to add preprocessing:
+additional setting can be added in main,setting refers to the preprocessing type, just add if and define preprocessing function:
+
+if (setting == 1) {
+	run_all_ones(generator_name, GBS, bitstreams, bitstream_size);
+}
+if (setting == 2) {
+	run_all_twos(generator_name, GBS, bitstreams, bitstream_size);
+}
+if (setting == 3) {
+	run_threes(generator_name, GBS, bitstreams, bitstream_size);
+}
+if (setting == 4) {
+	lagfib4_config(generator_name, GBS, bitstreams, bitstream_size);
+}
+
+Example of preprocessing function - this example references 2 bit preprocessing with block size set to 1760:
+	int length = 2;     // number of extracted bits per block
+
+	int selected_subblocks[2];
+	selected_subblocks[0] = 0;
+	selected_subblocks[1] = i - 1;
+	// Defines which subblocks are selected for preprocessing.
+	// Subblocks are indexed from 0 to i - 1, where each subblock
+	// corresponds to a contiguous 32-bit segment of the PRNG output.
+	// In this example, the first subblock (0) and the last subblock (i - 1)
+	// within each block are selected.
+
+	Parameters Parameters = {
+	    .block_size = 1760,           // block size in bits, must be a multiple of 32
+	    .bitstreams = bitstreams,        // number of generated bitstreams
+	    .bitstream_size = bitstream_size,// length of each bitstream
+	    .subblock_count = 2,             // number of selected subblocks
+	    .subblock_indexes = selected_subblocks, // indexes of selected subblocks
+	    .one_index_per_subblock_flag = 1 // if set to 1, one bit is extracted from each subblock
+	};
+
+	brute_force(generator_name, Parameters, length);
+Other example, testing of all block size form 32 to 256 in 1-bit preprocessing:
+	    int length = 1;
+
+	    for (int i = 1; i <= 8; i++) {
+		int block_size = i * GBS;
+
+		int selected_subblocks[i];
+		for (int sb = 0; sb < i; sb++) {
+		    selected_subblocks[sb] = sb;
+		}
+
+		Parameters Parameters_i = {
+		    .block_size = block_size,
+		    .bitstreams = bitstreams,
+		    .bitstream_size = bitstream_size,
+		    .subblock_count = i,
+		    .subblock_indexes = selected_subblocks
+		};
+
+		brute_force(generator_name, Parameters_i, length);
+	    }
+	    
+PRNG addition - add implementation into Generators.c file and relevant header into Generators.h,
+then  in selected_prng function reference the PRNG to the unqiue id
+
+static inline uint64_t selected_prng(void) {
+    switch (PRNG_TYPE) {
+        case 0: return MaC();
+        case 1: return Xorshift32();
+        case 2: return Fib();
+        case 3: return MiddleSquare();
+        case 4: return LagFib();
+        case 5: return LCG32();
+        case 6: return LCG64();
+        case 10: return JavaRandom();
+        case 11: return DevRandom();
+        case 12: return LagFibX();
+        case 13: return LagFib4();
+    }
+}
+
+Then in main add PRNG name and PRNG_TYPE like this:
+
+if (strcmp(generator_name, "MaC") == 0) {
+        PRNG_TYPE = 0;
+} 
+
+Any PRNG that produces output in blocks of 32 bits can be added without further modification.
+
+For PRNGs that produce 64-bit output, the corresponding PRNG_TYPE must be added to the generator_size handling in the function FillBitPickedStreams_Direct.
+
+For PRNGs that produce output in multiples of 32 bits larger than 64, the function selected_prng must be extended to return the correct output size. In addition, the loop while (filled < total_chunks) in FillBitPickedStreams_Direct must be modified to correctly process these larger output blocks, also the corresponding PRNG_TYPE must be added to the generator_size handling in the function FillBitPickedStreams_Direct.
+
+PRNGs that do not generate output in multiples of 32 bits are not supported.
+        
+
+
+
